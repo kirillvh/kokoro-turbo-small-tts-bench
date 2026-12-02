@@ -1,0 +1,55 @@
+diff --git a/bench.py b/bench.py
+index 46a12e5..ba16cea 100644
+--- a/bench.py
++++ b/bench.py
+@@ -393,6 +393,29 @@ def load_kokoro(threads: int) -> tuple[int, Stream, dict]:
+     return 24000, stream, {"voice": "af_heart", "runtime": "kokoro 0.9.4 KPipeline (PyTorch fp32), per sentence"}
+ 
+ 
++def load_kokoroturbo(threads: int) -> tuple[int, Stream, dict]:
++    import torch
++
++    d = MODELS / "Kokoro-Turbo"  # kirillvh/Kokoro-Turbo @ 64dced0
++    sys.path.insert(0, str(d))
++    from kokoro import KPipeline
++    from kokoro_comvo import load
++
++    torch.set_num_threads(threads)
++    pipe = KPipeline(lang_code="a", model=load(str(d / "model.safetensors")), repo_id="hexgrad/Kokoro-82M")
++
++    def stream(text: str, seed: int) -> Iterator[np.ndarray]:
++        # Kokoro with only its waveform generator swapped for the ComVo vocoder; fed one sentence at a time like kokoro.
++        # Seeded because Kokoro's harmonic source draws a random phase and noise, which the vocoder consumes.
++        torch.manual_seed(seed)
++        for s in split_sentences(text):
++            for r in pipe(s, voice="af_heart"):
++                if r.audio is not None:
++                    yield to_np(r.audio)
++
++    return 24000, stream, {"voice": "af_heart", "runtime": "kokoro 0.9.4 KPipeline + Kokoro-Turbo ComVo vocoder (PyTorch fp32), per sentence"}
++
++
+ def load_inflectmini(threads: int) -> tuple[int, Stream, dict]:
+     import importlib.util
+ 
+@@ -672,6 +695,7 @@ LOADERS = {
+     "scylla": load_scylla,
+     "inflectmini": load_inflectmini,
+     "kokoro": load_kokoro,
++    "kokoroturbo": load_kokoroturbo,
+     "woofmira": load_woofmira,
+     "pivo": load_pivo,
+     "supertonic": load_supertonic,
+diff --git a/run_all.sh b/run_all.sh
+index fbc672a..9ee05d9 100644
+--- a/run_all.sh
++++ b/run_all.sh
+@@ -11,7 +11,7 @@ for spec in pocket:/usr/bin/python3 silencio:$B/venvs/silencio/bin/python phonon
+             machboom:$B/venvs/machboom/bin/python linnet:$B/venvs/linnet/bin/python woof:$B/venvs/woof/bin/python \
+             paradee:$B/venvs/paradee/bin/python klein:$B/venvs/klein/bin/python inflect:$B/venvs/inflect/bin/python \
+             sopro:$B/venvs/sopro/bin/python supra:$B/venvs/supra/bin/python silenciob:$B/venvs/silenciob/bin/python \
+-            tinyvoca:$B/venvs/tinyvoca/bin/python nanoedge:$B/venvs/nanoedge/bin/python \
++            tinyvoca:$B/venvs/tinyvoca/bin/python nanoedge:$B/venvs/nanoedge/bin/python kokoroturbo:$B/venvs/nanoedge/bin/python \
+             pivo:$B/venvs/pivo/bin/python supertonic:$B/venvs/supertonic/bin/python inflect3:$B/venvs/inflect3/bin/python \
+             woofmira:$B/venvs/woof/bin/python scylla:$B/venvs/scylla/bin/python smoller:$B/venvs/pivo/bin/python; do
+   name=${spec%%:*}
